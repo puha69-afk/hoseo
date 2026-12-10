@@ -1,0 +1,666 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>이미지를 PDF로 저장</title>
+  <!-- Tailwind CSS 로드 -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Inter 및 한글 폰트 로드 -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <!-- jsPDF UMD 라이브러리 로드 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+  <style>
+    body {
+      font-family: 'Inter', 'Noto Sans KR', sans-serif;
+    }
+    /* 스크롤바 커스텀 */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.4);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(100, 116, 139, 0.6);
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors duration-200">
+  <!-- 메인 컨테이너 -->
+  <div class="max-w-5xl mx-auto px-4 py-8 sm:px-6 lg:px-8">
+    <!-- 헤더 섹션 -->
+    <header class="mb-8 text-center sm:text-left flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div>
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 border border-indigo-200/70 dark:border-indigo-800/60 mb-2">
+          <span>클라이언트 단독 처리 · 서버 업로드 없음</span>
+        </div>
+        <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
+          이미지를 PDF로 저장
+        </h1>
+        <p class="mt-1 text-sm sm:text-base text-slate-600 dark:text-slate-400">
+          여러 장의 이미지를 선택하거나 끌어다 놓고 순서를 정렬한 뒤 하나의 PDF 파일로 다운로드하세요.
+        </p>
+      </div>
+    </header>
+
+    <!-- 알림 / 상태 메시지 박스 (alert 대체) -->
+    <div id="messageBox" class="hidden mb-6 rounded-2xl p-4 text-sm font-medium border transition-all duration-200 flex items-start justify-between gap-3" role="alert">
+      <div id="messageText" class="leading-relaxed"></div>
+      <button type="button" id="closeMessageBtn" aria-label="알림 닫기" class="shrink-0 p-1 rounded-lg hover:bg-black/5 dark:hover:bg-white/10 transition-colors">
+        ✕
+      </button>
+    </div>
+
+    <!-- 업로드 드롭존 카드 -->
+    <section class="bg-white dark:bg-slate-900 rounded-3xl shadow-sm border border-slate-200/80 dark:border-slate-800 p-6 sm:p-8 mb-8">
+      <div
+        id="dropZone"
+        tabindex="0"
+        role="button"
+        aria-label="이미지 파일 업로드 영역"
+        class="group relative border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-indigo-500 dark:hover:border-indigo-400 rounded-2xl p-8 sm:p-12 text-center cursor-pointer transition-all duration-200 bg-slate-50/60 dark:bg-slate-800/40 hover:bg-indigo-50/40 dark:hover:bg-indigo-950/20 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+      >
+        <input
+          type="file"
+          id="fileInput"
+          accept="image/*"
+          multiple
+          class="hidden"
+        />
+
+        <!-- 업로드 아이콘 (SVG) -->
+        <div class="mx-auto w-14 h-14 rounded-2xl bg-indigo-100 dark:bg-indigo-900/50 text-indigo-600 dark:text-indigo-400 flex items-center justify-center mb-4 group-hover:scale-105 transition-transform duration-200">
+          <svg class="w-7 h-7" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+          </svg>
+        </div>
+
+        <p class="text-base sm:text-lg font-semibold text-slate-800 dark:text-slate-100">
+          이미지를 이곳에 드래그하거나 <span class="text-indigo-600 dark:text-indigo-400 underline underline-offset-4">파일을 선택</span>하세요
+        </p>
+        <p class="mt-2 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+          JPG, PNG, WEBP, GIF 등 다양한 이미지 형식 지원 · 여러 장 동시 선택 가능
+        </p>
+      </div>
+
+      <!-- PDF 설정 옵션 바 -->
+      <div class="mt-6 pt-6 border-t border-slate-200/80 dark:border-slate-800 grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <!-- 파일명 입력 -->
+        <div>
+          <label for="pdfFileName" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
+            PDF 파일명
+          </label>
+          <div class="flex items-center rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2 focus-within:ring-2 focus-within:ring-indigo-500">
+            <input
+              type="text"
+              id="pdfFileName"
+              value="merged-images"
+              placeholder="파일명 입력"
+              class="w-full bg-transparent text-sm text-slate-900 dark:text-slate-100 focus:outline-none"
+            />
+            <span class="text-xs font-medium text-slate-400 ml-1">.pdf</span>
+          </div>
+        </div>
+
+        <!-- 페이지 크기 선택 -->
+        <div>
+          <label for="pageSizeSelect" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
+            페이지 크기
+          </label>
+          <select
+            id="pageSizeSelect"
+            class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          >
+            <option value="fit" selected>이미지 비율에 맞춤 (권장)</option>
+            <option value="a4">A4 용지 (210 × 297 mm)</option>
+            <option value="letter">Letter 용지 (215.9 × 279.4 mm)</option>
+          </select>
+        </div>
+
+        <!-- 여백 선택 -->
+        <div>
+          <label for="marginSelect" class="block text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
+            페이지 여백
+          </label>
+          <select
+            id="marginSelect"
+            class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 px-3 py-2.5 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+          >
+            <option value="0" selected>여백 없음 (0 mm)</option>
+            <option value="10">좁은 여백 (10 mm)</option>
+            <option value="20">보통 여백 (20 mm)</option>
+          </select>
+        </div>
+      </div>
+    </section>
+
+    <!-- 업로드된 이미지 목록 및 병합 액션 영역 -->
+    <section class="bg-white dark:bg-slate-900 rounded-3xl shadow-sm border border-slate-200/80 dark:border-slate-800 p-6 sm:p-8">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
+        <div>
+          <h2 class="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
+            <span>선택된 이미지</span>
+            <span id="imageCountBadge" class="inline-flex items-center justify-center px-2.5 py-0.5 text-xs font-semibold rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+              0장
+            </span>
+          </h2>
+          <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+            카드 순서대로 PDF 페이지가 생성됩니다. 화살표 버튼으로 순서를 변경할 수 있습니다.
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            id="clearAllBtn"
+            disabled
+            class="px-4 py-2.5 rounded-xl text-sm font-medium border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+          >
+            전체 삭제
+          </button>
+
+          <button
+            type="button"
+            id="generatePdfBtn"
+            disabled
+            class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white shadow-sm disabled:opacity-40 disabled:cursor-not-allowed transition-all"
+          >
+            <svg id="pdfBtnIcon" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+            </svg>
+            <span id="pdfBtnText">PDF 병합 및 다운로드</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 빈 상태 안내 -->
+      <div id="emptyState" class="py-12 text-center rounded-2xl bg-slate-50/70 dark:bg-slate-800/30 border border-slate-200/60 dark:border-slate-800/80">
+        <p class="text-sm font-medium text-slate-500 dark:text-slate-400">
+          아직 업로드된 이미지가 없습니다. 위 영역에서 이미지를 추가해 주세요.
+        </p>
+      </div>
+
+      <!-- 이미지 미리보기 그리드 -->
+      <div id="imageGrid" class="hidden grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5"></div>
+    </section>
+  </div>
+
+  <script>
+    /**
+     * 전역 상태 관리 객체
+     * images: { id: string, name: string, size: number, dataUrl: string, width: number, height: number, format: string }[]
+     */
+    const state = {
+      images: [],
+      isGenerating: false
+    };
+
+    // DOM 요소 참조
+    const dropZone = document.getElementById('dropZone');
+    const fileInput = document.getElementById('fileInput');
+    const imageGrid = document.getElementById('imageGrid');
+    const emptyState = document.getElementById('emptyState');
+    const imageCountBadge = document.getElementById('imageCountBadge');
+    const clearAllBtn = document.getElementById('clearAllBtn');
+    const generatePdfBtn = document.getElementById('generatePdfBtn');
+    const pdfBtnText = document.getElementById('pdfBtnText');
+    const pdfFileNameInput = document.getElementById('pdfFileName');
+    const pageSizeSelect = document.getElementById('pageSizeSelect');
+    const marginSelect = document.getElementById('marginSelect');
+    const messageBox = document.getElementById('messageBox');
+    const messageText = document.getElementById('messageText');
+    const closeMessageBtn = document.getElementById('closeMessageBtn');
+
+    /**
+     * 사용자에게 피드백 메시지를 표시하는 함수 (alert 대신 사용)
+     * @param {string} msg - 표시할 메시지
+     * @param {'info'|'success'|'error'} type - 메시지 스타일 유형
+     */
+    function showMessage(msg, type = 'info') {
+      messageText.textContent = msg;
+      messageBox.classList.remove(
+        'hidden',
+        'bg-blue-50', 'border-blue-200', 'text-blue-800', 'dark:bg-blue-950/60', 'dark:border-blue-800', 'dark:text-blue-200',
+        'bg-emerald-50', 'border-emerald-200', 'text-emerald-800', 'dark:bg-emerald-950/60', 'dark:border-emerald-800', 'dark:text-emerald-200',
+        'bg-rose-50', 'border-rose-200', 'text-rose-800', 'dark:bg-rose-950/60', 'dark:border-rose-800', 'dark:text-rose-200'
+      );
+
+      if (type === 'success') {
+        messageBox.classList.add('bg-emerald-50', 'border-emerald-200', 'text-emerald-800', 'dark:bg-emerald-950/60', 'dark:border-emerald-800', 'dark:text-emerald-200');
+      } else if (type === 'error') {
+        messageBox.classList.add('bg-rose-50', 'border-rose-200', 'text-rose-800', 'dark:bg-rose-950/60', 'dark:border-rose-800', 'dark:text-rose-200');
+      } else {
+        messageBox.classList.add('bg-blue-50', 'border-blue-200', 'text-blue-800', 'dark:bg-blue-950/60', 'dark:border-blue-800', 'dark:text-blue-200');
+      }
+    }
+
+    /**
+     * 알림 메시지 숨기기
+     */
+    function hideMessage() {
+      messageBox.classList.add('hidden');
+    }
+
+    closeMessageBtn.addEventListener('click', hideMessage);
+
+    /**
+     * 파일 크기를 사람이 읽기 쉬운 문자열로 변환
+     * @param {number} bytes
+     * @returns {string}
+     */
+    function formatFileSize(bytes) {
+      if (bytes === 0) return '0 B';
+      const k = 1024;
+      const sizes = ['B', 'KB', 'MB', 'GB'];
+      const i = Math.floor(Math.log(bytes) / Math.log(k));
+      return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
+    }
+
+    /**
+     * 파일 MIME 타입으로부터 jsPDF 지원 포맷 문자열 추출
+     * @param {string} mimeType
+     * @returns {string}
+     */
+    function detectImageFormat(mimeType) {
+      if (!mimeType) return 'JPEG';
+      const lower = mimeType.toLowerCase();
+      if (lower.includes('png')) return 'PNG';
+      if (lower.includes('webp')) return 'WEBP';
+      if (lower.includes('gif')) return 'GIF';
+      return 'JPEG';
+    }
+
+    /**
+     * 단일 File 객체를 읽어 Data URL 및 원본 픽셀 크기를 반환하는 Promise
+     * @param {File} file
+     * @returns {Promise<object>}
+     */
+    function readImageFile(file) {
+      return new Promise((resolve, reject) => {
+        if (!file.type || !file.type.startsWith('image/')) {
+          reject(new Error(`"${file.name}" 파일은 지원되는 이미지 형식이 아닙니다.`));
+          return;
+        }
+
+        const reader = new FileReader();
+        reader.onload = (event) => {
+          const dataUrl = event.target.result;
+          const img = new Image();
+
+          img.onload = () => {
+            resolve({
+              id: `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
+              name: file.name,
+              size: file.size,
+              dataUrl,
+              width: img.naturalWidth || img.width,
+              height: img.naturalHeight || img.height,
+              format: detectImageFormat(file.type)
+            });
+          };
+
+          img.onerror = () => {
+            reject(new Error(`"${file.name}" 이미지를 불러오는 중 오류가 발생했습니다.`));
+          };
+
+          img.src = dataUrl;
+        };
+
+        reader.onerror = () => {
+          reject(new Error(`"${file.name}" 파일을 읽는 데 실패했습니다.`));
+        };
+
+        reader.readAsDataURL(file);
+      });
+    }
+
+    /**
+     * 여러 파일을 순차/병렬로 읽어 상태에 추가
+     * @param {FileList | File[]} fileList
+     */
+    async function handleFiles(fileList) {
+      if (!fileList || fileList.length === 0) return;
+
+      hideMessage();
+      const files = Array.from(fileList);
+      const errors = [];
+      let addedCount = 0;
+
+      for (const file of files) {
+        try {
+          const imageItem = await readImageFile(file);
+          state.images.push(imageItem);
+          addedCount += 1;
+        } catch (err) {
+          errors.push(err.message);
+        }
+      }
+
+      renderImages();
+
+      if (errors.length > 0 && addedCount > 0) {
+        showMessage(`${addedCount}장의 이미지를 추가했지만, 일부 파일을 건너뛰었습니다: ${errors.join(' / ')}`, 'info');
+      } else if (errors.length > 0) {
+        showMessage(errors.join(' / '), 'error');
+      } else if (addedCount > 0) {
+        showMessage(`${addedCount}장의 이미지가 추가되었습니다.`, 'success');
+      }
+    }
+
+    /**
+     * 특정 인덱스의 이미지를 위/아래로 이동
+     * @param {number} index
+     * @param {'up'|'down'} direction
+     */
+    function moveImage(index, direction) {
+      const targetIndex = direction === 'up' ? index - 1 : index + 1;
+      if (targetIndex < 0 || targetIndex >= state.images.length) return;
+
+      const temp = state.images[index];
+      state.images[index] = state.images[targetIndex];
+      state.images[targetIndex] = temp;
+      renderImages();
+    }
+
+    /**
+     * 특정 인덱스의 이미지 삭제
+     * @param {number} index
+     */
+    function removeImage(index) {
+      if (index < 0 || index >= state.images.length) return;
+      state.images.splice(index, 1);
+      renderImages();
+    }
+
+    /**
+     * 모든 이미지 삭제
+     */
+    function clearAllImages() {
+      state.images = [];
+      renderImages();
+      showMessage('모든 이미지가 목록에서 제거되었습니다.', 'info');
+    }
+
+    /**
+     * 현재 state.images 기반으로 미리보기 카드 그리드 및 버튼 상태를 렌더링
+     */
+    function renderImages() {
+      const count = state.images.length;
+      imageCountBadge.textContent = `${count}장`;
+
+      const hasImages = count > 0;
+      clearAllBtn.disabled = !hasImages || state.isGenerating;
+      generatePdfBtn.disabled = !hasImages || state.isGenerating;
+
+      if (!hasImages) {
+        imageGrid.classList.add('hidden');
+        imageGrid.classList.remove('grid');
+        imageGrid.innerHTML = '';
+        emptyState.classList.remove('hidden');
+        return;
+      }
+
+      emptyState.classList.add('hidden');
+      imageGrid.classList.remove('hidden');
+      imageGrid.classList.add('grid');
+      imageGrid.innerHTML = '';
+
+      state.images.forEach((img, idx) => {
+        const card = document.createElement('div');
+        card.className = 'group relative flex flex-col justify-between rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 overflow-hidden transition-all hover:shadow-md';
+
+        // 썸네일 영역
+        const previewWrapper = document.createElement('div');
+        previewWrapper.className = 'relative aspect-[4/3] w-full bg-slate-200/70 dark:bg-slate-900 flex items-center justify-center overflow-hidden';
+
+        const thumb = document.createElement('img');
+        thumb.src = img.dataUrl;
+        thumb.alt = img.name;
+        thumb.className = 'w-full h-full object-contain p-2';
+
+        // 페이지 번호 배지
+        const pageBadge = document.createElement('span');
+        pageBadge.className = 'absolute top-2.5 left-2.5 px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-900/80 text-white backdrop-blur-sm';
+        pageBadge.textContent = `${idx + 1}페이지`;
+
+        // 삭제 버튼
+        const deleteBtn = document.createElement('button');
+        deleteBtn.type = 'button';
+        deleteBtn.setAttribute('aria-label', `${img.name} 삭제`);
+        deleteBtn.className = 'absolute top-2.5 right-2.5 w-8 h-8 rounded-lg bg-white/90 dark:bg-slate-800/90 text-rose-600 dark:text-rose-400 hover:bg-rose-600 hover:text-white dark:hover:bg-rose-500 dark:hover:text-white flex items-center justify-center shadow-sm transition-colors';
+        deleteBtn.innerHTML = '✕';
+        deleteBtn.addEventListener('click', () => removeImage(idx));
+
+        previewWrapper.appendChild(thumb);
+        previewWrapper.appendChild(pageBadge);
+        previewWrapper.appendChild(deleteBtn);
+
+        // 메타데이터 및 순서 변경 컨트롤 영역
+        const footer = document.createElement('div');
+        footer.className = 'p-3.5 bg-white dark:bg-slate-900 border-t border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2';
+
+        const infoDiv = document.createElement('div');
+        infoDiv.className = 'min-w-0 flex-1';
+
+        const fileNameEl = document.createElement('p');
+        fileNameEl.className = 'text-xs font-semibold text-slate-800 dark:text-slate-200 truncate';
+        fileNameEl.title = img.name;
+        fileNameEl.textContent = img.name;
+
+        const metaEl = document.createElement('p');
+        metaEl.className = 'text-[11px] text-slate-500 dark:text-slate-400 mt-0.5';
+        metaEl.textContent = `${img.width}×${img.height}px · ${formatFileSize(img.size)}`;
+
+        infoDiv.appendChild(fileNameEl);
+        infoDiv.appendChild(metaEl);
+
+        const orderBtns = document.createElement('div');
+        orderBtns.className = 'flex items-center gap-1 shrink-0';
+
+        const upBtn = document.createElement('button');
+        upBtn.type = 'button';
+        upBtn.setAttribute('aria-label', '순서 위로 이동');
+        upBtn.disabled = idx === 0 || state.isGenerating;
+        upBtn.className = 'p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 disabled:cursor-not-allowed text-xs font-bold transition-colors';
+        upBtn.textContent = '↑';
+        upBtn.addEventListener('click', () => moveImage(idx, 'up'));
+
+        const downBtn = document.createElement('button');
+        downBtn.type = 'button';
+        downBtn.setAttribute('aria-label', '순서 아래로 이동');
+        downBtn.disabled = idx === count - 1 || state.isGenerating;
+        downBtn.className = 'p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-30 disabled:cursor-not-allowed text-xs font-bold transition-colors';
+        downBtn.textContent = '↓';
+        downBtn.addEventListener('click', () => moveImage(idx, 'down'));
+
+        orderBtns.appendChild(upBtn);
+        orderBtns.appendChild(downBtn);
+
+        footer.appendChild(infoDiv);
+        footer.appendChild(orderBtns);
+
+        card.appendChild(previewWrapper);
+        card.appendChild(footer);
+        imageGrid.appendChild(card);
+      });
+    }
+
+    /**
+     * 파일명에서 확장자 및 위험 문자를 정리하여 안전한 .pdf 파일명 생성
+     * @param {string} rawName
+     * @returns {string}
+     */
+    function sanitizePdfFileName(rawName) {
+      let base = (rawName || 'merged-images').trim();
+      base = base.replace(/\.pdf$/i, '');
+      base = base.replace(/[\\/:*?"<>|]/g, '_');
+      if (!base) base = 'merged-images';
+      return `${base}.pdf`;
+    }
+
+    /**
+     * 업로드된 이미지들을 하나의 PDF로 병합하고 다운로드 실행
+     */
+    async function generateAndDownloadPdf() {
+      if (state.images.length === 0 || state.isGenerating) return;
+
+      if (!window.jspdf || !window.jspdf.jsPDF) {
+        showMessage('PDF 생성 라이브러리(jsPDF)가 아직 로드되지 않았습니다. 네트워크 연결을 확인하고 새로고침해 주세요.', 'error');
+        return;
+      }
+
+      state.isGenerating = true;
+      renderImages();
+      pdfBtnText.textContent = 'PDF 생성 중...';
+      hideMessage();
+
+      try {
+        const { jsPDF } = window.jspdf;
+        const pageSizeMode = pageSizeSelect.value; // 'fit' | 'a4' | 'letter'
+        const marginMm = Math.max(0, Number(marginSelect.value) || 0);
+
+        let pdfDoc = null;
+
+        for (let i = 0; i < state.images.length; i++) {
+          const img = state.images[i];
+          const aspectRatio = img.width / img.height;
+
+          let pageWidth;
+          let pageHeight;
+          let orientation = 'portrait';
+
+          if (pageSizeMode === 'fit') {
+            // 픽셀 비율을 기반으로 mm 단위 페이지 크기 산출 (기준 너비 210mm)
+            const baseWidthMm = 210;
+            const contentWidth = Math.max(50, baseWidthMm - marginMm * 2);
+            const contentHeight = contentWidth / aspectRatio;
+            pageWidth = contentWidth + marginMm * 2;
+            pageHeight = contentHeight + marginMm * 2;
+            orientation = pageWidth > pageHeight ? 'landscape' : 'portrait';
+          } else {
+            // 고정 용지 크기 (A4 또는 Letter)
+            const dims = pageSizeMode === 'letter'
+              ? { w: 215.9, h: 279.4 }
+              : { w: 210, h: 297 };
+
+            // 이미지 방향에 맞춰 가로/세로 결정
+            if (aspectRatio > 1.15) {
+              orientation = 'landscape';
+              pageWidth = dims.h;
+              pageHeight = dims.w;
+            } else {
+              orientation = 'portrait';
+              pageWidth = dims.w;
+              pageHeight = dims.h;
+            }
+          }
+
+          if (i === 0) {
+            pdfDoc = new jsPDF({
+              orientation,
+              unit: 'mm',
+              format: [pageWidth, pageHeight]
+            });
+          } else {
+            pdfDoc.addPage([pageWidth, pageHeight], orientation);
+          }
+
+          // 가용 영역 계산 및 이미지 중앙 배치
+          const availW = Math.max(10, pageWidth - marginMm * 2);
+          const availH = Math.max(10, pageHeight - marginMm * 2);
+
+          let drawW = availW;
+          let drawH = drawW / aspectRatio;
+
+          if (drawH > availH) {
+            drawH = availH;
+            drawW = drawH * aspectRatio;
+          }
+
+          const offsetX = marginMm + (availW - drawW) / 2;
+          const offsetY = marginMm + (availH - drawH) / 2;
+
+          // 지원되지 않는 포맷일 경우 JPEG로 폴백 처리
+          const supportedFormats = ['JPEG', 'PNG', 'WEBP', 'GIF'];
+          const imageFormat = supportedFormats.includes(img.format) ? img.format : 'JPEG';
+
+          pdfDoc.addImage(img.dataUrl, imageFormat, offsetX, offsetY, drawW, drawH, undefined, 'FAST');
+        }
+
+        const outputFileName = sanitizePdfFileName(pdfFileNameInput.value);
+        pdfDoc.save(outputFileName);
+
+        showMessage(`총 ${state.images.length}장의 이미지가 "${outputFileName}" 파일로 병합되어 다운로드되었습니다.`, 'success');
+      } catch (err) {
+        console.error('PDF 생성 오류:', err);
+        showMessage(`PDF 생성 중 오류가 발생했습니다: ${err.message || '알 수 없는 오류'}`, 'error');
+      } finally {
+        state.isGenerating = false;
+        pdfBtnText.textContent = 'PDF 병합 및 다운로드';
+        renderImages();
+      }
+    }
+
+    // 드롭존 클릭 및 키보드 접근성 이벤트
+    dropZone.addEventListener('click', () => {
+      fileInput.click();
+    });
+
+    dropZone.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        fileInput.click();
+      }
+    });
+
+    // 파일 선택 입력 이벤트
+    fileInput.addEventListener('change', (e) => {
+      if (e.target.files && e.target.files.length > 0) {
+        handleFiles(e.target.files);
+        // 동일 파일 재선택 허용을 위해 값 초기화
+        fileInput.value = '';
+      }
+    });
+
+    // 드래그 앤 드롭 이벤트
+    ['dragenter', 'dragover'].forEach((eventName) => {
+      dropZone.addEventListener(eventName, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        dropZone.classList.add('border-indigo-500', 'bg-indigo-50/70', 'dark:bg-indigo-950/30');
+      });
+    });
+
+    ['dragleave', 'drop'].forEach((eventName) => {
+      dropZone.addEventListener(eventName, (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        dropZone.classList.remove('border-indigo-500', 'bg-indigo-50/70', 'dark:bg-indigo-950/30');
+      });
+    });
+
+    dropZone.addEventListener('drop', (e) => {
+      const dt = e.dataTransfer;
+      if (dt && dt.files && dt.files.length > 0) {
+        handleFiles(dt.files);
+      }
+    });
+
+    // 전체 삭제 및 PDF 생성 버튼 이벤트
+    clearAllBtn.addEventListener('click', clearAllImages);
+    generatePdfBtn.addEventListener('click', generateAndDownloadPdf);
+
+    // 초기 렌더링
+    renderImages();
+  </script>
+</body>
+</html>
